@@ -20,12 +20,12 @@
   function pent(n) { return mtof(PENT[Math.max(0, Math.min(PENT.length - 1, n | 0))]); }
 
   // The synth graph. Works on a live AudioContext or an OfflineAudioContext (for tests).
-  function Engine(ctx) {
+  function Engine(ctx, dest) {
     var E = {};
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.25;
     var out = ctx.createGain(); out.gain.value = 1;
-    comp.connect(out); out.connect(ctx.destination);
+    comp.connect(out); out.connect(dest || ctx.destination);
     var music = ctx.createGain(); music.gain.value = MUSIC_LEVEL; music.connect(comp);
     var pump = ctx.createGain(); pump.connect(music);
     var sfx = ctx.createGain(); sfx.gain.value = 0.9; sfx.connect(comp);
@@ -317,6 +317,29 @@
     return E;
   }
 
+  // Play one slide cue ([seconds, name, options]) on an engine at audio time t.
+  function playCue(e, c, t) {
+    var o = c[2] || {};
+    switch (c[1]) {
+      case 'pop': e.pop(t, o.n == null ? 2 : o.n, o.big, o.pan); break;
+      case 'blip': e.blip(t, o.n == null ? 2 : o.n, o.pan); break;
+      case 'count': e.count(t, o.d || 1.4); break;
+      case 'chime': e.chime(t, o.n == null ? 4 : o.n); break;
+      case 'thump': e.thump(t); break;
+      case 'reveal': e.reveal(t + 0.18); break;
+      case 'sent': e.sent(t); break;
+      case 'womp': e.womp(t); break;
+      case 'bleep': e.bleep(t); break;
+      case 'giggle': e.giggle(t, o.n); break;
+      case 'typing': e.typing(t); break;
+      case 'flatline': e.flatline(t); break;
+      case 'zoom': e.zoom(t); break;
+      case 'strike': e.strike(t); break;
+      case 'swish': e.whoosh(t, 1, 0.35, 2600); break;
+      case 'run': e.run(t, o.vals || [], o.gap || 0.05); break;
+    }
+  }
+
   // ---------- iPhone silent switch ----------
   // iOS mutes Web Audio when the ring/silent switch is on, unless the page is in
   // "playback" mode like a video. Ask for it with the Audio Session API, and on
@@ -458,27 +481,39 @@
       else if (name === 'blip') eng.blip(now(), arg || 2);
     },
     // A cue from a slide: [seconds, name, options]
-    cue: function (c) {
-      if (!ctx || muted) return;
-      var t = now(), o = c[2] || {};
-      switch (c[1]) {
-        case 'pop': eng.pop(t, o.n == null ? 2 : o.n, o.big, o.pan); break;
-        case 'blip': eng.blip(t, o.n == null ? 2 : o.n, o.pan); break;
-        case 'count': eng.count(t, o.d || 1.4); break;
-        case 'chime': eng.chime(t, o.n == null ? 4 : o.n); break;
-        case 'thump': eng.thump(t); break;
-        case 'reveal': eng.reveal(t + 0.18); break;
-        case 'sent': eng.sent(t); break;
-        case 'womp': eng.womp(t); break;
-        case 'bleep': eng.bleep(t); break;
-        case 'giggle': eng.giggle(t, o.n); break;
-        case 'typing': eng.typing(t); break;
-        case 'flatline': eng.flatline(t); break;
-        case 'zoom': eng.zoom(t); break;
-        case 'strike': eng.strike(t); break;
-        case 'swish': eng.whoosh(t, 1, 0.35, 2600); break;
-        case 'run': eng.run(t, o.vals || [], o.gap || 0.05); break;
+    cue: function (c) { if (ctx && !muted) playCue(eng, c, now()); },
+    // A second copy of the synth for recording a video: same music and effects,
+    // captured into a MediaStream, and played out loud too unless muted.
+    recorder: function () {
+      if (!ensure() || !ctx.createMediaStreamDestination) return null;
+      var mix = ctx.createGain(), dest = ctx.createMediaStreamDestination(), mon = ctx.createGain();
+      mon.gain.value = muted ? 0 : 1;
+      mix.connect(dest); mix.connect(mon); mon.connect(ctx.destination);
+      var e = Engine(ctx, mix), r = { step: 0, next: 0, theme: 'intro', timer: 0, themeAt: null };
+      e.music.gain.value = MUSIC_LEVEL;
+      function run() {
+        while (r.next < ctx.currentTime + 0.25) {
+          var want = r.themeAt ? r.themeAt(r.next) : 'intro', enter = false;
+          if (want !== r.theme && r.step % 4 === 0) { enter = want === 'main'; r.theme = want; }
+          if (r.theme === 'main') e.stepMain(r.step, r.next, enter); else e.stepIntro(r.step, r.next);
+          r.step++; r.next += STEP;
+        }
       }
+      return {
+        stream: dest.stream,
+        now: function () { return ctx.currentTime; },
+        start: function (t0, themeAt) { r.next = t0; r.themeAt = themeAt; clearInterval(r.timer); r.timer = setInterval(run, 25); run(); },
+        cue: function (c, t) { playCue(e, c, t); },
+        whoosh: function (t, dir) { e.whoosh(t, dir || 1); },
+        fadeOut: function (t, sec) {
+          var g = e.music.gain;
+          g.cancelScheduledValues(t); g.setValueAtTime(MUSIC_LEVEL, t); g.linearRampToValueAtTime(0.0001, t + sec);
+        },
+        stop: function () {
+          clearInterval(r.timer);
+          setTimeout(function () { try { mix.disconnect(); } catch (x) { /* already gone */ } }, 400);
+        }
+      };
     },
     // For tests: render intro, then main (with the drop), then effects over the music; report levels.
     renderTest: function (seconds) {

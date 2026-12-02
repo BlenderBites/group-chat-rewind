@@ -345,19 +345,28 @@
   }
 
   // ---------- save / share ----------
+  var IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var IS_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+  function resetModal(title) {
+    revokeUrls();
+    $('modalTitle').textContent = title;
+    $('shots').textContent = ''; $('shots').className = 'shots';
+    ['shareBtn', 'dlBtn', 'goBtn'].forEach(function (id) { $(id).hidden = true; $(id).disabled = false; });
+    $('modalHint').hidden = true; $('modalStatus').textContent = '';
+    $('modalClose').textContent = 'Close';
+    state.files = null; state.zip = null; state.step = 0;
+    $('modal').hidden = false;
+  }
+
   function openSave(idx) {
     Sound.ui('shutter');
     if (document.body.dataset.screen === 'player') setTimeout(function () { Sound.pause(); }, 260);
     clock.paused = true; chrome();
-    revokeUrls();
-    $('modalTitle').textContent = idx.length === 1 ? 'Save this slide' : 'Save ' + idx.length + ' slides';
-    $('shots').textContent = ''; $('shots').className = 'shots' + (idx.length === 1 ? ' one' : '');
-    $('shareBtn').hidden = true; $('dlBtn').hidden = true;
-    $('modalHint').hidden = true;
+    resetModal(idx.length === 1 ? 'Save this slide' : 'Save ' + idx.length + ' slides');
+    $('shots').className = 'shots' + (idx.length === 1 ? ' one' : '');
     $('modalStatus').textContent = 'Making ' + (idx.length === 1 ? 'the image' : idx.length + ' images') + '…';
-    $('modal').hidden = false;
     $('modalClose').focus();
-    state.files = null; state.zip = null;
     fontsReady.then(function () {
       var out = [];
       return idx.reduce(function (pr, i) {
@@ -366,30 +375,55 @@
         });
       }, Promise.resolve()).then(function () { return out; });
     }).then(function (files) {
-      state.files = files;
       files.forEach(function (fl) {
         var url = URL.createObjectURL(fl.blob); state.urls.push(url);
         var img = document.createElement('img'); img.src = url; img.alt = fl.title + ' slide'; $('shots').appendChild(img);
       });
-      var prep = files.length > 1 ? makeZip(files) : Promise.resolve(null);
-      return prep.then(function (zip) {
+      return (files.length > 1 ? makeZip(files) : Promise.resolve(null)).then(function (zip) {
         state.zip = zip;
-        var objs = files.map(function (fl) { return new File([fl.blob], fl.name, { type: 'image/png' }); });
-        var canShare = !inClaude && navigator.canShare && navigator.canShare({ files: objs });
-        $('shareBtn').hidden = !canShare;
-        $('shareBtn').onclick = function () {
-          navigator.share({ files: objs, title: 'Group Chat Rewind' }).catch(function (e) {
-            if (e && e.name !== 'AbortError') $('modalStatus').textContent = 'Sharing didn’t work here. Try Download instead.';
-          });
-        };
-        var canDl = inClaude ? !!DL : true;
-        $('dlBtn').hidden = !canDl;
-        $('dlBtn').textContent = files.length > 1 ? (canShare ? 'Download .zip' : 'Download all (.zip)') : 'Download';
-        if (canShare) $('dlBtn').className = 'btn ghost dark'; else $('dlBtn').className = 'btn primary';
-        $('modalHint').hidden = false;
+        offer(files, 'image');
         $('modalStatus').textContent = '';
       });
     }).catch(function () { $('modalStatus').textContent = 'Couldn’t make the image on this device.'; });
+  }
+
+  // Set up the save buttons. On iPhone the main button opens the share sheet,
+  // whose "Save Image" / "Save Video" puts the file straight into Photos.
+  function offer(files, kind) {
+    state.files = files; state.step = 0;
+    var many = files.length > 1, share = $('shareBtn'), dl = $('dlBtn'), hint = $('modalHint');
+    var objs = files.map(function (fl) { return new File([fl.blob], fl.name, { type: fl.blob.type }); });
+    var canShare = !inClaude && !!(navigator.canShare && navigator.canShare({ files: objs }));
+    var action = kind === 'video' ? 'Save Video' : many ? 'Save ' + files.length + ' Images' : 'Save Image';
+    share.onclick = function () {
+      navigator.share({ files: objs }).then(function () { $('modalStatus').textContent = ''; }).catch(function (e) {
+        if (e && e.name !== 'AbortError') $('modalStatus').textContent = 'That didn’t work here. Try again, or use Download.';
+      });
+    };
+    dl.disabled = false;
+    if (inClaude) {
+      share.hidden = true;
+      dl.hidden = !DL; dl.className = 'btn primary';
+      if (IS_IOS) {
+        dl.textContent = many ? 'Save image 1 of ' + files.length : 'Save to Photos';
+        hint.textContent = 'A menu opens: tap “' + (kind === 'video' ? 'Save Video' : 'Save Image') + '”.';
+      } else {
+        dl.textContent = many ? 'Download all (.zip)' : 'Download';
+        hint.textContent = '';
+      }
+    } else if (canShare && (IS_IOS || IS_TOUCH)) {
+      share.hidden = false; share.className = 'btn primary';
+      share.textContent = IS_IOS ? 'Save to Photos' : 'Save or share';
+      dl.hidden = IS_IOS; dl.className = 'btn ghost dark';
+      dl.textContent = many ? 'Download .zip' : 'Download';
+      hint.textContent = IS_IOS ? 'In the menu that opens, tap “' + action + '”.' : 'Pick your gallery, or a chat to send it to.';
+    } else {
+      share.hidden = !canShare; share.className = 'btn ghost dark'; share.textContent = 'Share';
+      dl.hidden = false; dl.className = 'btn primary';
+      dl.textContent = many ? 'Download all (.zip)' : 'Download';
+      hint.textContent = kind === 'image' && (IS_IOS || IS_TOUCH) ? 'You can also press and hold an image to save it.' : '';
+    }
+    hint.hidden = !hint.textContent;
   }
 
   function makeZip(files) {
@@ -399,36 +433,137 @@
       return new Blob([fflate.zipSync(entries)], { type: 'application/zip' });
     });
   }
+  function zipName() { return 'rewind-' + slug(state.stats.label) + '-' + slug(state.stats.group) + '.zip'; }
 
   $('dlBtn').addEventListener('click', function () {
-    if (!state.files) return;
-    var one = state.files.length === 1;
-    var name = one ? state.files[0].name : 'rewind-' + slug(state.stats.label) + '-' + slug(state.stats.group) + '.zip';
-    var blob = one ? state.files[0].blob : state.zip;
-    if (!blob) return;
+    var files = state.files;
+    if (!files) return;
+    var many = files.length > 1, btn = $('dlBtn');
     if (inClaude) {
       if (!DL) return;
-      DL.save({ filename: name, data: blob }).then(function () { $('modalStatus').textContent = 'Saved.'; })
-        .catch(function (e) {
-          var code = e && e.code;
-          $('modalStatus').textContent = code === 'declined' ? '' : code === 'host_unavailable'
-            ? 'This app can’t save files. Open the page in a browser, or press and hold the image.'
-            : 'Saving didn’t work here. Press and hold the image instead.';
-        });
+      var stepping = many && IS_IOS, item = stepping ? files[state.step] : many ? { name: zipName(), blob: state.zip } : files[0];
+      if (!item || !item.blob) return;
+      DL.save({ filename: item.name, data: item.blob }).then(function () {
+        if (stepping) {
+          state.step++;
+          if (state.step < files.length) btn.textContent = 'Save image ' + (state.step + 1) + ' of ' + files.length;
+          else { btn.textContent = 'All saved'; btn.disabled = true; }
+        } else $('modalStatus').textContent = 'Saved.';
+      }).catch(function (e) {
+        var code = e && e.code;
+        $('modalStatus').textContent = code === 'declined' ? '' : code === 'rate_limited' ? 'One moment, then tap again.'
+          : code === 'host_unavailable' ? 'This app can’t save files. Open the page in Safari or on a computer.'
+            : 'Saving didn’t work here. Open the page in Safari or on a computer.';
+      });
       return;
     }
+    var name = many ? zipName() : files[0].name, blob = many ? state.zip : files[0].blob;
+    if (!blob) return;
     var url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
   });
 
+  // ---------- video ----------
+  var vid = { job: null, wake: null, list: null };
+  function fmtTime(sec) { sec = Math.round(sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  function picksList() { return state.slides.filter(function (sl) { return state.sel.has(sl.id); }); }
+  function openVideo() {
+    if (!window.RewindVideo || !RewindVideo.supported()) { toast('This browser can’t record video. Try Safari or Chrome.'); return; }
+    Sound.unlock();
+    resetModal('Make a video');
+    var all = state.slides, picks = picksList(), box = $('shots');
+    box.className = 'shots vpanel';
+    var cv = document.createElement('canvas'); cv.id = 'vCanvas'; cv.width = 720; cv.height = 1280;
+    var side = document.createElement('div'); side.className = 'vside';
+    var info = document.createElement('p');
+    info.textContent = 'Every slide with the music and sound, ready to send in a chat. It records in real time, so keep this screen open until it’s done.';
+    side.appendChild(info);
+    var opts = [{ id: 'vAll', label: 'Everything', list: all }];
+    if (picks.length && picks.length < all.length) opts.push({ id: 'vPicks', label: 'Only the slides you picked', list: picks });
+    var fs = document.createElement('fieldset'); fs.className = 'field vopts';
+    opts.forEach(function (o, i) {
+      var lab = document.createElement('label'); lab.className = 'vopt';
+      var inp = document.createElement('input'); inp.type = 'radio'; inp.name = 'vlist'; inp.id = o.id; inp.checked = i === 0;
+      inp.addEventListener('change', function () { vid.list = o.list; });
+      var sp = document.createElement('span');
+      sp.textContent = o.label + ' · ' + o.list.length + ' slide' + (o.list.length === 1 ? '' : 's') + ' · ' + fmtTime(RewindVideo.length(o.list));
+      lab.appendChild(inp); lab.appendChild(sp); fs.appendChild(lab);
+    });
+    if (opts.length > 1) side.appendChild(fs);
+    var bar = document.createElement('div'); bar.className = 'vbar'; bar.hidden = true;
+    var fill = document.createElement('i'); bar.appendChild(fill); side.appendChild(bar);
+    box.appendChild(cv); box.appendChild(side);
+    vid.list = all; vid.bar = bar; vid.fill = fill; vid.info = info; vid.fs = fs; vid.canvas = cv;
+    // A still of the first slide as a preview.
+    var c = cv.getContext('2d'), sl = all[0], f = { H: 1920, t: 99, g: 1.7, top: 110, bot: 180, live: false };
+    c.setTransform(720 / 1080, 0, 0, 720 / 1080, 0, 0); sl.draw(c, f); RewindSlides.footer(c, f, state.stats, sl.foot);
+    $('goBtn').hidden = false; $('goBtn').textContent = 'Record video'; $('goBtn').focus();
+    $('modalClose').textContent = 'Cancel';
+  }
+  function lockScreen() {
+    try {
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { vid.wake = l; }).catch(function () {});
+    } catch (e) { /* not available */ }
+  }
+  function unlockScreen() { try { if (vid.wake) vid.wake.release(); } catch (e) { /* ignore */ } vid.wake = null; }
+  $('goBtn').addEventListener('click', function () {
+    var list = vid.list || state.slides;
+    Sound.unlock();
+    Sound.pause();
+    lockScreen();
+    $('goBtn').hidden = true; vid.fs.hidden = true; vid.bar.hidden = false;
+    vid.info.textContent = 'Recording… keep this screen open.';
+    $('modalClose').textContent = 'Stop';
+    $('modalStatus').textContent = '0:00 / ' + fmtTime(RewindVideo.length(list));
+    var audio = Sound.recorder ? Sound.recorder() : null;
+    try {
+      vid.job = RewindVideo.record({ slides: list, stats: state.stats, canvas: vid.canvas, audio: audio,
+        onProgress: function (p, el, total) {
+          vid.fill.style.width = (p * 100).toFixed(1) + '%';
+          $('modalStatus').textContent = fmtTime(Math.max(0, el)) + ' / ' + fmtTime(total);
+        } });
+    } catch (e) {
+      unlockScreen(); Sound.resume();
+      $('modalStatus').textContent = 'Recording isn’t supported in this browser.';
+      return;
+    }
+    vid.job.done.then(function (r) {
+      vid.job = null; unlockScreen(); Sound.resume();
+      var url = URL.createObjectURL(r.blob); state.urls.push(url);
+      var v = document.createElement('video');
+      v.src = url + '#t=0.1'; v.preload = 'metadata'; v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.className = 'vout';
+      vid.canvas.replaceWith(v);
+      vid.bar.hidden = true;
+      vid.info.textContent = 'Your video is ready (' + fmtTime(r.seconds) + ', ' + (r.blob.size / 1048576).toFixed(1) + ' MB).';
+      $('modalStatus').textContent = '';
+      $('modalClose').textContent = 'Close';
+      var name = 'rewind-' + slug(state.stats.label) + '-' + slug(state.stats.group) + '.' + r.ext;
+      offer([{ name: name, blob: r.blob, title: 'Video' }], 'video');
+    }).catch(function (e) {
+      vid.job = null; unlockScreen(); Sound.resume();
+      if (e && e.message === 'cancelled') return;
+      $('modalStatus').textContent = 'The recording stopped. Try again and keep this screen open.';
+      $('modalClose').textContent = 'Close';
+    });
+  });
+
   function revokeUrls() { state.urls.forEach(function (u) { URL.revokeObjectURL(u); }); state.urls = []; }
   function closeModal() {
+    if (vid.job) { vid.job.cancel(); vid.job = null; unlockScreen(); }
     $('modal').hidden = true; revokeUrls();
     if (document.body.dataset.screen === 'player') { clock.paused = false; Sound.resume(); chrome(); $('saveBtn').focus(); }
   }
   $('modalClose').addEventListener('click', closeModal);
-  $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeModal(); });
+  $('modal').addEventListener('click', function (e) { if (e.target === $('modal') && !vid.job) closeModal(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && vid.job) {
+      vid.job.cancel(); vid.job = null; unlockScreen();
+      $('modalStatus').textContent = 'Recording stopped because the screen changed. Tap Record again and keep this screen open.';
+      $('goBtn').hidden = false; $('goBtn').textContent = 'Record again';
+      vid.fs.hidden = false; vid.bar.hidden = true; $('modalClose').textContent = 'Close';
+    }
+  });
 
   // ---------- the end: pick slides ----------
   function finish() {
@@ -461,6 +596,7 @@
     state.slides.forEach(function (sl, i) { if (state.sel.has(sl.id)) idx.push(i); });
     if (idx.length) openSave(idx);
   });
+  $('videoBtn').addEventListener('click', openVideo);
   $('replayBtn').addEventListener('click', function () {
     Sound.unlock(); show('player'); layout(); go(0, 1, true); startLoop(); Sound.play('intro');
   });

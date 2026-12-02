@@ -132,11 +132,12 @@
 <section id="outro" class="screen" hidden>
   <div class="band">
     <h2>That's a wrap</h2>
-    <p class="meta">Tap the slides you want, then save them together. Your picks are already selected.</p>
+    <p class="meta">Make a video of the whole thing to send in the chat, or tap slides to pick them and save them as images. Your picks are already selected.</p>
     <div class="grid" id="grid"></div>
   </div>
   <div class="dock">
     <button class="btn primary" id="saveSel" type="button">Save slides</button>
+    <button class="btn primary" id="videoBtn" type="button">Make video</button>
     <button class="btn ghost" id="replayBtn" type="button">Watch again</button>
     <button class="btn ghost" id="newBtn" type="button">New chat</button>
   </div>
@@ -149,6 +150,7 @@
     <p class="hint" id="modalHint">On a phone you can also press and hold an image to save it.</p>
     <p class="status" id="modalStatus" role="status" aria-live="polite"></p>
     <div class="row">
+      <button class="btn primary" id="goBtn" type="button" hidden>Record video</button>
       <button class="btn primary" id="shareBtn" type="button">Share</button>
       <button class="btn primary" id="dlBtn" type="button">Download</button>
       <button class="btn ghost dark" id="modalClose" type="button">Close</button>
@@ -169,6 +171,7 @@
 <script src="js/demo.js"></script>
 <script src="js/slides.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/video.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,10 +1,25 @@
 # Group Chat Rewind
 
-Wrapped-style story slides for a WhatsApp group chat. Load a chat export and it plays animated slides: who yaps the most, who keeps texting into the void, the potty mouth, the comedian, the night owl, every name the group has had and more, with a chill-pop soundtrack and swooshy sound effects. Save any slide as a 1080×1920 image for Instagram or WhatsApp stories.
+Wrapped-style story slides for a WhatsApp group chat. Load a chat export and it plays animated slides: who yaps the most, who keeps texting into the void, the potty mouth, the comedian, the night owl, every name the group has had and more, with music and swooshy sound effects. Save any slide as a 1080×1920 image, or the whole thing as a video to send in the chat.
 
 ![Five slides from the demo chat](previews/strip-1.jpg)
 
 **Private by design:** everything runs in the browser. The chat file is never uploaded anywhere.
+
+## Try it
+
+Open the site and tap **Try the demo** to see it with a made-up group chat, or **Choose chat export** to use your own.
+
+Once GitHub Pages is on (below), the site lives at `https://<your-username>.github.io/<repo-name>/`.
+
+## Put it on GitHub Pages
+
+No build step and nothing to install. Easiest from a computer:
+
+1. Create a new **public** repository on GitHub, for example `group-chat-rewind`.
+2. On the repository page, click **Add file → Upload files**, drag in everything from this folder (keep the `css`, `js`, `fonts`, `vendor` and `previews` folders), then **Commit changes**.
+3. Go to **Settings → Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, pick **main** and **/ (root)**, then **Save**.
+4. After a minute or two the site is live at `https://<your-username>.github.io/<repo-name>/`.
 
 ## Export a chat from WhatsApp
 
@@ -19,8 +34,9 @@ Works with iPhone and Android exports in English and Italian (and most other lan
 - Pick the year (or **All time**) and fix the group name if needed.
 - Tap the right side to go forward, the left side to go back, hold to pause. Arrow keys and Space work on a computer.
 - Music starts with your first tap (browsers block sound before that): an intro theme on the menus and the first slide, then a light beat under the story. The speaker button mutes it and remembers. On iPhone, turn the volume up.
-- **Pick** marks a slide for later. **Save image** saves the current slide (on phones it opens the share sheet).
-- At the end, tap the slides you want and save them together: a share sheet on phones, a `.zip` on computers.
+- **Pick** marks a slide for later. **Save image** saves the current slide. On iPhone the button says **Save to Photos**: it opens the share menu, where **Save Image** puts it in your camera roll.
+- At the end, tap the slides you want and save them together (**Save N Images** on iPhone, a `.zip` on computers).
+- **Make video** records every slide (or just your picks) with the music into an MP4, about 1:20 for everything, ready to send in a chat or save to Photos. It records in real time, so keep the screen open while it runs.
 
 ## What gets counted
 
@@ -59,6 +75,7 @@ Slides with nothing to show are skipped (a chat with no swearing gets a "squeaky
 | `js/slides.js` | Draws every slide on a canvas. The same code animates the story and paints the saved image, so they always match |
 | `js/app.js` | Loading files (including `.zip`), the story player, picks and saving |
 | `js/audio.js` | Music and sound effects, synthesised live with the Web Audio API (no audio files) |
+| `js/video.js` | Video export: draws the slides on a canvas and records picture and sound with MediaRecorder |
 | `js/demo.js` | Generates the made-up demo chat |
 | `tests/parser.test.js` | `node tests/parser.test.js` checks the parser on sample exports |
 
