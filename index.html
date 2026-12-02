@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Group Chat Rewind</title>
+<meta name="description" content="Turn a WhatsApp group chat export into Wrapped-style story slides. Runs in your browser: your chat is never uploaded.">
+<meta name="theme-color" content="#2438F5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232438F5'/%3E%3Cpath d='M14 18h36a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H26l-10 8v-8h-2a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6z' fill='%23E2FF3D'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+
+<main id="home" class="screen">
+  <section class="hero band">
+    <h1>Group Chat Rewind</h1>
+    <div class="hero-pic">
+      <div class="phone"><canvas id="preview" aria-label="Demo slides from a made-up group chat"></canvas></div>
+    </div>
+    <div class="hero-actions">
+      <label class="btn primary" for="file">Choose chat export<input id="file" type="file" accept=".txt,.zip,text/plain,application/zip"></label>
+      <button class="btn ghost" id="demoBtn" type="button">Try the demo</button>
+    </div>
+    <div class="hero-copy">
+      <p class="lede">Load a WhatsApp chat export and get a Wrapped-style recap of your group: the biggest yapper, who texts into the void, the potty mouth, the comedian and more. Save any slide as an image to share.</p>
+      <p class="privacy">Everything runs in this page. Your chat never leaves your device. Sound on: it has music.</p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="band how">
+    <h2>Export your chat first</h2>
+    <div class="cols">
+      <div>
+        <h3>iPhone</h3>
+        <ol>
+          <li>Open the group and tap its name at the top.</li>
+          <li>Scroll down, tap <b>Export Chat</b>, then <b>Without Media</b>.</li>
+          <li>Choose <b>Save to Files</b>.</li>
+          <li>Come back here and pick the .zip file.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Android</h3>
+        <ol>
+          <li>Open the group and tap <b>⋮</b> at the top right.</li>
+          <li>Tap <b>More</b>, <b>Export chat</b>, then <b>Without media</b>.</li>
+          <li>Save the .txt file to your phone or Drive.</li>
+          <li>Come back here and pick it.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="note">On a computer you can drag the file onto this page. Works with English and Italian exports, iPhone or Android.</p>
+  </section>
+
+  <section class="band awards">
+    <h2>What gets counted</h2>
+    <dl class="defs">
+      <div><dt>Biggest yapper</dt><dd>Most messages sent.</dd></div>
+      <div><dt>Talking to the void</dt><dd>Texting again 5 minutes to 3 hours after your own message, with nobody replying in between. Plus the longest run of messages in a row.</dd></div>
+      <div><dt>Potty mouth</dt><dd>Most swear words, from an English and Italian list. Slurs aren't on it.</dd></div>
+      <div><dt>The comedian</dt><dd>Most laughs from other people: an "ahah", "lol", 😂, 💀 or 😭 within 3 minutes of your message.</dd></div>
+      <div><dt>Night owl and early bird</dt><dd>Most messages from midnight to 5am, and from 5 to 9am.</dd></div>
+      <div><dt>Icebreaker and conversation killer</dt><dd>First message after, or last message before, 3+ hours of silence.</dd></div>
+      <div><dt>Fastest thumbs</dt><dd>Lowest typical (median) reply time, for anyone with 12+ replies.</dd></div>
+      <div><dt>Inseparable</dt><dd>The two people who reply to each other within 5 minutes most often.</dd></div>
+      <div><dt>Signature word</dt><dd>The word each person uses far more than everyone else.</dd></div>
+      <div><dt>Name changes</dt><dd>Every name the group had that year, who renamed it and when.</dd></div>
+    </dl>
+  </section>
+
+  <footer class="band foot">
+    <p>Group Chat Rewind. Fonts: Unbounded and Rubik (SIL Open Font License). Zip support: fflate (MIT). Not affiliated with WhatsApp.</p>
+  </footer>
+</main>
+
+<section id="setup" class="screen" hidden>
+  <div class="card">
+    <h2 id="setupTitle">Your chat</h2>
+    <p class="meta" id="setupMeta"></p>
+    <label class="field" for="groupName">Name on the slides
+      <input id="groupName" type="text" maxlength="60" autocomplete="off">
+    </label>
+    <fieldset class="field">
+      <legend>Which rewind?</legend>
+      <div class="chips" id="years"></div>
+    </fieldset>
+    <details class="people">
+      <summary id="peopleSum">People</summary>
+      <ol id="peopleList"></ol>
+    </details>
+    <div class="row">
+      <button class="btn primary" id="startBtn" type="button">Start the rewind</button>
+      <button class="btn ghost dark" id="backBtn" type="button">Use another chat</button>
+    </div>
+  </div>
+</section>
+
+<section id="player" class="screen" hidden>
+  <div class="stage" id="stage">
+    <div class="frame" id="frame">
+      <canvas id="story"></canvas>
+      <div class="topbar" id="topbar">
+        <div class="bars" id="bars"></div>
+        <div class="row">
+          <span class="ptitle" id="pTitle"></span>
+          <button class="icon" id="soundBtn" type="button" aria-label="Mute sound" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h4l5-4v14l-5-4h-4z"/><path class="i-waves" d="M15.5 8.6a4.8 4.8 0 0 1 0 6.8M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="i-x" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="icon" id="pauseBtn" type="button" aria-label="Pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="i-play" d="M8 5l11 7-11 7z"/></svg>
+          </button>
+          <button class="icon" id="closeBtn" type="button" aria-label="Close and see all slides">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="botbar" id="botbar">
+        <button class="pill" id="pickBtn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
+          <span>Pick</span>
+        </button>
+        <button class="pill solid" id="saveBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11.2l4-4 1.4 1.4L12 17l-5.4-5.4L8 10.2l4 4V3zM5 19h14v2H5z"/></svg>
+          <span>Save image</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="outro" class="screen" hidden>
+  <div class="band">
+    <h2>That's a wrap</h2>
+    <p class="meta">Tap the slides you want, then save them together. Your picks are already selected.</p>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="dock">
+    <button class="btn primary" id="saveSel" type="button">Save slides</button>
+    <button class="btn ghost" id="replayBtn" type="button">Watch again</button>
+    <button class="btn ghost" id="newBtn" type="button">New chat</button>
+  </div>
+</section>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">Save image</h2>
+    <div class="shots" id="shots"></div>
+    <p class="hint" id="modalHint">On a phone you can also press and hold an image to save it.</p>
+    <p class="status" id="modalStatus" role="status" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn primary" id="shareBtn" type="button">Share</button>
+      <button class="btn primary" id="dlBtn" type="button">Download</button>
+      <button class="btn ghost dark" id="modalClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<button class="icon menu-sound" id="menuSound" type="button" aria-label="Mute music" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9h4l5-4v14l-5-4h-4z"/><path class="i-waves" d="M15.5 8.6a4.8 4.8 0 0 1 0 6.8M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="i-x" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</button>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="drop" id="drop" hidden><p>Drop the chat export here</p></div>
+
+<script src="vendor/fflate.min.js"></script>
+<script src="js/parser.js"></script>
+<script src="js/stats.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/slides.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
