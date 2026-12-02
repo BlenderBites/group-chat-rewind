@@ -6,21 +6,6 @@ Wrapped-style story slides for a WhatsApp group chat. Load a chat export and it 
 
 **Private by design:** everything runs in the browser. The chat file is never uploaded anywhere.
 
-## Try it
-
-Open the site and tap **Try the demo** to see it with a made-up group chat, or **Choose chat export** to use your own.
-
-Once GitHub Pages is on (below), the site lives at `https://<your-username>.github.io/<repo-name>/`.
-
-## Put it on GitHub Pages
-
-No build step and nothing to install. Easiest from a computer:
-
-1. Create a new **public** repository on GitHub, for example `group-chat-rewind`.
-2. On the repository page, click **Add file → Upload files**, drag in everything from this folder (keep the `css`, `js`, `fonts`, `vendor` and `previews` folders), then **Commit changes**.
-3. Go to **Settings → Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, pick **main** and **/ (root)**, then **Save**.
-4. After a minute or two the site is live at `https://<your-username>.github.io/<repo-name>/`.
-
 ## Export a chat from WhatsApp
 
 **iPhone:** open the group → tap its name → **Export Chat** → **Without Media** → **Save to Files**. Then pick the `.zip` on the site.
